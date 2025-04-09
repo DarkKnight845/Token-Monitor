@@ -1,7 +1,7 @@
 import asyncio
 import logging
 from typing import Any
-
+from utils.config import API_KEY,GRAPHQL_URL
 from gql import Client, gql
 from gql.transport.websockets import WebsocketsTransport
 
@@ -58,10 +58,10 @@ query = """
 async def listen_to_graphql_event():
     try:
         transport = WebsocketsTransport(
-            url="wss://streaming.bitquery.io/graphql?token=ory_at_70auLPXmXdFB2_g-OtKYx8tUfJbCYR59VMr0iEmRTmw"
-                ".UVMqWGZAD0IlLuqXIl2c8vylcwXz3S8dUpH-F-8OlKw",
+            url=GRAPHQL_URL+"?token="+API_KEY,
             headers={"Sec-WebSocket-Protocol": "graphql-ws",
-                     "Content-Type": "application/json"}, ssl=True)
+                     "Content-Type": "application/json"},
+            ssl=True)
 
         await transport.connect()
         logging.log(1, "Connected")
