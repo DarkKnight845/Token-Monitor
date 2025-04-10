@@ -1,9 +1,15 @@
 import asyncio
 import logging
 from typing import Any
-from utils.config import API_KEY,GRAPHQL_URL
 from gql import Client, gql
 from gql.transport.websockets import WebsocketsTransport
+from dotenv import load_dotenv
+import os
+
+load_dotenv()
+
+GRAPHQL_URL = os.environ.get("GRAPHQL_URL")
+API_KEY = os.environ.get("API_KEY")
 
 query = """
         subscription MyQuery {
@@ -58,31 +64,29 @@ query = """
 async def listen_to_graphql_event():
     try:
         transport = WebsocketsTransport(
-            url=GRAPHQL_URL+"?token="+API_KEY,
+            url=GRAPHQL_URL + "?token=" + API_KEY,
             headers={"Sec-WebSocket-Protocol": "graphql-ws",
                      "Content-Type": "application/json"},
             ssl=True)
 
         await transport.connect()
-        logging.log(1, "Connected")
+        print("Connected")
         try:
-            extract_data = await asyncio.wait_for(subscribe_and_print(transport), timeout=1000)
-            print(extract_data)
+            await asyncio.wait_for(subscribe_and_print(transport), timeout=1000)
         except asyncio.TimeoutError:
-            logging.log(1, "Stopping subscription after 100 seconds.")
+            print("Stopping subscription after 100 seconds.")
 
         await transport.close()
-        logging.log(1, "Transport closed")
+        print("Transport closed")
     except Exception as e:
         logging.error(e.__str__())
 
 
-async def subscribe_and_print(transport: WebsocketsTransport) -> dict[str, Any]:
+async def subscribe_and_print(transport: WebsocketsTransport):
     try:
         async for result in transport.subscribe(gql(query)):
             extract_data = extract_token_data(result.data)
-
-            return extract_data
+            print(extract_data)
     except asyncio.CancelledError:
         print("Subscription cancelled.")
 
@@ -100,7 +104,6 @@ def extract_token_data(response: dict[str, Any]):
     }
 
     for arg in call.get("Arguments", []):
-        print(arg["Value"].values())
         token_data[arg["Name"]] = list(arg["Value"].values())[0]
     return token_data
 
