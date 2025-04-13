@@ -6,11 +6,12 @@ authors = [
     {name = "Damilola Adeniyi",email = "adeniyidamilola246@gmail.com"}
 ]
 readme = "README.md"
-requires-python = ">=3.9,<4.0"
+requires-python = ">=3.13,<4.0"
 dependencies = [
     "gql (>=3.5.2,<4.0.0)",
     "pandas (>=2.2.3,<3.0.0)",
-    "python-dotenv (>=1.0.1,<2.0.0)"
+    "python-dotenv (>=1.0.1,<2.0.0)",
+    "web3 (>=7.4.0,<8.0.0)"
 ]
 package-mode = false
 

@@ -1,123 +1,162 @@
 import asyncio
+import json
 import logging
+from datetime import datetime, UTC
 from typing import Any
-from gql import Client, gql
-from gql.transport.websockets import WebsocketsTransport
+import requests
 from dotenv import load_dotenv
 import os
+from web3 import Web3, HTTPProvider
+from websockets import connect
 
 load_dotenv()
 
-GRAPHQL_URL = os.environ.get("GRAPHQL_URL")
+BSC_BASE_URL = os.environ.get("BSC_BASE_URL")
 API_KEY = os.environ.get("API_KEY")
+WSS_URL = os.environ.get("WSS_URL")
+HTTP_URL = os.environ.get("HTTP_URL")
 
-query = """
-        subscription MyQuery {
-              EVM(network: bsc) {
-                Calls(
-                  where: {Call: {Create: true},
-                    Arguments: {length: {ne: 0}},
-                    Receipt: {ContractAddress: {not: "0x0000000000000000000000000000000000000000"}},
-                    TransactionStatus: {Success: true},
-                    Block: {Time: {since: "2025-04-08T18:40:51Z"}}
-                  }
-                ) {
-                  Arguments {
-                    Name
-                    Value {
-                      ... on EVM_ABI_Integer_Value_Arg {
-                        integer
-                      }
-                      ... on EVM_ABI_String_Value_Arg {
-                        string
-                      }
-                      ... on EVM_ABI_Address_Value_Arg {
-                        address
-                      }
-                      ... on EVM_ABI_BigInt_Value_Arg {
-                        bigInteger
-                      }
-                      ... on EVM_ABI_Bytes_Value_Arg {
-                        hex
-                      }
-                      ... on EVM_ABI_Boolean_Value_Arg {
-                        bool
-                      }
-                    }
-                  }
-                  Transaction {
-                    Hash
-                    Time
-                  }
-                  Receipt {
-                    ContractAddress
-                  }
-                  Block {
-                    Time
-                  }
+TRANSFER_TOPIC = Web3.keccak(text="Transfer(address,address,uint256)").hex()
+ZERO_ADDRESS = "0x0000000000000000000000000000000000000000"
+ZERO_TOPIC = "0x" + "0" * 24 + ZERO_ADDRESS[2:]
+
+web3_ws = Web3(Web3.LegacyWebSocketProvider(WSS_URL))
+web3_http = Web3(HTTPProvider(HTTP_URL))
+
+ERC20_ABI = [
+    {"constant": True, "name": "name", "outputs": [{"name": "", "type": "string"}], "type": "function"},
+    {"constant": True, "name": "symbol", "outputs": [{"name": "", "type": "string"}], "type": "function"},
+    {"constant": True, "name": "totalSupply", "outputs": [{"name": "", "type": "uint256"}], "type": "function"},
+]
+
+
+def ensure_hex_prefix(s):
+    return s if s.startswith("0x") else "0x" + s
+
+
+token_list = []
+
+
+async def listen_for_mints():
+    async with connect(WSS_URL) as ws:
+        print("🔌 Connected to BSC WebSocket")
+
+        await ws.send(json.dumps({
+            "id": 1,
+            "method": "eth_subscribe",
+            "params": [
+                "logs",
+                {
+                    "topics": [ensure_hex_prefix(TRANSFER_TOPIC), ZERO_TOPIC]
                 }
-              }
-            }
-    """
+            ],
+            "jsonrpc": "2.0"
+        }))
+
+        while True:
+            try:
+                message = await ws.recv()
+                received_data = json.loads(message)
+                if "params" in received_data:
+                    log = received_data["params"]["result"]
+                    token_address = Web3.to_checksum_address(log["address"])
+                    to = "0x" + log["topics"][2][-40:]
+                    amount = int(log["data"], 16) if log["data"] != "0x" else 0
+                    block_number = int(log["blockNumber"], 16)
+                    tx_hash = log["transactionHash"]
+
+                    name, symbol, supply = fetch_token_metadata(token_address)
+                    creator_meta_data = get_contract_creator_info(token_address, block_number)
+
+                    # Output
+                    print(f"\n🆕 Mint Detected")
+
+                    token = {
+                        "tokenAddress": token_address,
+                        "tokenName": name,
+                        "symbol": symbol,
+                        "totalSupply": supply,
+                        "mintedTo": to,
+                        "rawAmount": amount,
+                        "txHash": tx_hash
+                    }
+
+                    if creator_meta_data is not None:
+                        token.update(creator_meta_data)
+                    print(token)
+                    logging.info(token)
+                    token_list.append(token)
+
+                elif "error" in received_data:
+                    raise
+            except Exception as e:
+                logging.error("⚠️ Error:", e)
+                await asyncio.sleep(2)
+                break
 
 
-async def listen_to_graphql_event():
+def get_contract_creator_info(contract_address: str, block_number: int) -> dict[str, Any] | None:
+    creator_result = {}
+    creation_url = (
+        f"{BSC_BASE_URL}?module=contract&chainid=56&action=getcontractcreation"
+        f"&contractaddresses={contract_address}"
+        f"&apikey={API_KEY}"
+    )
+    creation_response = requests.get(creation_url)
+
     try:
-        transport = WebsocketsTransport(
-            url=GRAPHQL_URL + "?token=" + API_KEY,
-            headers={"Sec-WebSocket-Protocol": "graphql-ws",
-                     "Content-Type": "application/json"},
-            ssl=True)
 
-        await transport.connect()
-        print("Connected")
-        try:
-            await asyncio.wait_for(subscribe_and_print(transport), timeout=1000)
-        except asyncio.TimeoutError:
-            print("Stopping subscription after 100 seconds.")
-
-        await transport.close()
-        print("Transport closed")
+        if creation_response.status_code == 200:
+            response = creation_response.json()
+            result = response["result"][0]
+            token_creator = Web3.to_checksum_address(result["contractCreator"])
+            creator_result['contractCreator'] = token_creator
     except Exception as e:
         logging.error(e.__str__())
-
-
-async def subscribe_and_print(transport: WebsocketsTransport):
-    try:
-        async for result in transport.subscribe(gql(query)):
-            extract_data = extract_token_data(result.data)
-            print(extract_data)
-    except asyncio.CancelledError:
-        print("Subscription cancelled.")
-
-
-def extract_token_data(response: dict[str, Any]):
-    if not response.get("EVM", {}).get("Calls"):
         return None
 
-    call = response["EVM"]["Calls"][0]
+    # Step 2: Get timestamp from transaction
+    block_url = (
+        f"{BSC_BASE_URL}?module=block&chainid=56&action=getblockreward"
+        f"&blockno={block_number}"
+        f"&apikey={API_KEY}"
+    )
+    block_response = requests.get(block_url).json()
 
-    token_data = {
-        "contractAddress": call["Receipt"].get("ContractAddress"),
-        "transactionHash": call["Transaction"].get("Hash"),
-        "creationTime": call["Transaction"].get("Time")
-    }
+    try:
+        timestamp = int(block_response["result"]["timeStamp"])
+        time_created = datetime.fromtimestamp(timestamp, UTC).strftime("%Y-%m-%d %H:%M:%S")
+        creator_result['time_created'] = time_created
+    except Exception as e:
+        logging.error(e.__str__())
+        return creator_result
 
-    for arg in call.get("Arguments", []):
-        token_data[arg["Name"]] = list(arg["Value"].values())[0]
-    return token_data
+    return creator_result
 
+
+def fetch_token_metadata(address):
+    try:
+        token = web3_http.eth.contract(address=address, abi=ERC20_ABI)
+        name = token.functions.name().call()
+        symbol = token.functions.symbol().call()
+        supply = token.functions.totalSupply().call()
+        return name, symbol, supply
+    except Exception as e:
+        logging.error(e.__str__())
+        return "N/A", "N/A", 0
+
+
+logging.basicConfig(
+    filename='bsc.log',
+    level=logging.INFO,
+    format='%(asctime)s - %(levelname)s - %(message)s',
+    datefmt='%Y-%m-%d %H:%M:%S'
+)
 
 if __name__ == "__main__":
-    # Run the asyncio event loop
-    data = {'EVM': {'Calls': [{'Arguments': [{'Name': 'name', 'Value': {'string': 'Wrapped MistCoin'}},
-                                             {'Name': 'symbol', 'Value': {'string': 'WMC'}}, {'Name': 'maxSupply',
-                                                                                              'Value': {
-                                                                                                  'hex': '3466f88a8db1ad40c4a28218620e1c503eca21bb6872528709ca7911fb001c8b'}},
-                                             {'Name': 'supply', 'Value': {'bigInteger': '100000000'}}],
-                               'Block': {'Time': '2025-04-09T21:49:25Z'},
-                               'Receipt': {'ContractAddress': '0x3cb31434eb78c20cd332e7f0e1d3237b6ed0b54e'},
-                               'Transaction': {
-                                   'Hash': '0xdcbabbf46061e5e4672d48dbfe5d2c9c941b6413a41f0f7c412eec1b03c75161',
-                                   'Time': '2025-04-09T21:49:25Z'}}]}}
-    extract_token_data(data)
+    aToken = {'tokenAddress': '0x29280091Fa7F3ABe4739Ad5f1f7C5287feAf7736', 'tokenName': 'TLN Plus', 'symbol': 'TLN+',
+              'totalSupply': 44660742691023441465254968, 'mintedTo': '0x1c759e94c518016e95f6120fc6c81e0756ff7452',
+              'creatorWallet': 'Unknown', 'timeCreated': 'Unknown', 'rawAmount': 73896463000000000000,
+              'txHash': '0xa0576b0d3c9e0ae5c5fd653868142d1f20e8bee385c91adf6b693275bd07949b'}
+    creator = get_contract_creator_info(aToken['tokenAddress'], int("0x2e17deb", 16))
+    logging.info(creator)
