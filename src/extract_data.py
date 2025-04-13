@@ -89,6 +89,7 @@ async def listen_for_mints():
 
                 elif "error" in received_data:
                     raise
+                print(token_list)
             except Exception as e:
                 logging.error("⚠️ Error:", e)
                 await asyncio.sleep(2)
