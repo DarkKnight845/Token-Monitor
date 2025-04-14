@@ -1,7 +1,7 @@
 import asyncio
 import json
 import logging
-from datetime import datetime, UTC
+from datetime import datetime, timezone
 from typing import Any
 import requests
 from dotenv import load_dotenv
@@ -10,6 +10,7 @@ from web3 import Web3, HTTPProvider
 from websockets import connect
 
 load_dotenv()
+UTC = timezone.utc  
 
 BSC_BASE_URL = os.environ.get("BSC_BASE_URL")
 API_KEY = os.environ.get("API_KEY")
@@ -35,6 +36,11 @@ def ensure_hex_prefix(s):
 
 
 token_list = []
+
+def save_to_json(data, filename='tokens.json'):
+    with open(filename, 'a') as f:
+        json.dump(data, f)
+        f.write("\n")
 
 
 async def listen_for_mints():
@@ -86,6 +92,7 @@ async def listen_for_mints():
                     print(token)
                     logging.info(token)
                     token_list.append(token)
+                    save_to_json(token_list) 
 
                 elif "error" in received_data:
                     raise
