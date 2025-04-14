@@ -17,10 +17,6 @@ API_KEY = os.environ.get("API_KEY")
 WSS_URL = os.environ.get("WSS_URL")
 HTTP_URL = os.environ.get("HTTP_URL")
 
-TRANSFER_TOPIC = Web3.keccak(text="Transfer(address,address,uint256)").hex()
-ZERO_ADDRESS = "0x0000000000000000000000000000000000000000"
-ZERO_TOPIC = "0x" + "0" * 24 + ZERO_ADDRESS[2:]
-
 BEP20_BYTECODE_SIGNATURE = "0x60806040"
 w3 = Web3(Web3.LegacyWebSocketProvider(WSS_URL))
 w3.middleware_onion.inject(ExtraDataToPOAMiddleware, layer=0)
@@ -35,7 +31,7 @@ TOKEN_ABI = json.dumps([
      "type": "function"}
 ])
 
-token_list = []
+token_list: list[dict[str, Any]] = []
 
 
 async def listen_for_mints():
@@ -154,8 +150,10 @@ def process_new_block(block_number):
 
                         if "error" not in token_info:
                             token_info['BSCScan'] = f'https://bscscan.com/token/{contract_address}'
-                            token_list.append(token_info.update(creator_meta_data))
-                            print(token_info)
+                            if creator_meta_data is not None:
+                                token_info.update(creator_meta_data)
+                            token_list.append(token_info)
+                            print(f"🚀 Token Info: {token_info}")
                         else:
                             print(token_info["error"])
     except Exception as e:
@@ -230,9 +228,13 @@ logging.basicConfig(
 )
 
 if __name__ == "__main__":
-    aToken = {'tokenAddress': '0x29280091Fa7F3ABe4739Ad5f1f7C5287feAf7736', 'tokenName': 'TLN Plus', 'symbol': 'TLN+',
-              'totalSupply': 44660742691023441465254968, 'mintedTo': '0x1c759e94c518016e95f6120fc6c81e0756ff7452',
-              'creatorWallet': 'Unknown', 'timeCreated': 'Unknown', 'rawAmount': 73896463000000000000,
-              'txHash': '0xa0576b0d3c9e0ae5c5fd653868142d1f20e8bee385c91adf6b693275bd07949b'}
-    creator = get_contract_creator_info(aToken['tokenAddress'], int("0x2e17deb", 16))
-    logging.info(creator)
+    contract_address_ = "0x8360452243aa74bEfbF4Ece79fC6dDfCbEDaF9FD"
+    token_info_ = get_token_info(contract_address_)
+    creator_meta_data_ = get_contract_creator_info(contract_address_, 48361964)
+
+    if "error" not in token_info_:
+        token_info_['BSCScan'] = f'https://bscscan.com/token/{contract_address_}'
+        token_list.append(token_info_.update(creator_meta_data_))
+        print(token_info_)
+    else:
+        print(token_info_)
