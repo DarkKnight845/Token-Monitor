@@ -38,6 +38,11 @@ TOKEN_ABI = json.dumps([
 
 token_list = []
 
+def append_to_json(token, filename='tokens.jsonl'):
+    with open(filename, 'a') as file:
+        json.dump(token, file)
+        file.write('\n')
+
 
 async def listen_for_mints():
     if not w3.is_connected():
@@ -153,10 +158,12 @@ def process_new_block(block_number):
                         token_info = get_token_info(contract_address)
                         creator_meta_data = get_contract_creator_info(contract_address, block_number)
 
+
                         if "error" not in token_info:
                             token_info['BSCScan'] = f'https://bscscan.com/token/{contract_address}'
                             token_list.append(token_info.update(creator_meta_data))
                             print(token_info)
+                            append_to_json(token_info)
                         else:
                             print(token_info["error"])
     except Exception as e:
