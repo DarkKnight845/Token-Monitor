@@ -1,1 +1,4 @@
 {"name": "BARTCOIN", "symbol": "BARTCOIN", "decimals": 9, "totalSupply": 42691800.0, "BSCScan": "https://bscscan.com/token/0x5bf121Fd00757E64FeeE75226585B4CD0b3BD506", "contractCreator": "0x323952c007F31362f1d1E35C3b86FFaef2A37055", "time_created": "2025-04-14 22:44:54"}
+{"name": "Baby Shiro Neko", "symbol": "BABYSHIRO", "decimals": 8, "totalSupply": 100000000.0, "BSCScan": "https://bscscan.com/token/0x962a707412A1D8B15838E8eD66EB0E2360d6f4eB", "contractCreator": "0x8D17bff34049371dB4809A5fF8EAE79CF4f601Cf", "time_created": "2025-04-14 22:51:38"}
+{"name": "KernelDAO", "symbol": "KERNEL", "decimals": 18, "totalSupply": 9800000000.0, "BSCScan": "https://bscscan.com/token/0x8c1d019c427D55cA4568cda765d19F4497eAaA9C"}
+{"name": "Solayer USD", "symbol": "SUSD", "decimals": 8, "totalSupply": 1000000000.0, "BSCScan": "https://bscscan.com/token/0x3BD4682c1cb4D8a996b4137c92ed1B71a215d672"}

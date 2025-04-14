@@ -159,6 +159,7 @@ def process_new_block(block_number):
                             if creator_meta_data is not None:
                                 token_info.update(creator_meta_data)
                             token_list.append(token_info)
+                            append_to_json(token_info)
                             print(f"🚀 Token Info: {token_info}")
                         else:
                             print(token_info["error"])
