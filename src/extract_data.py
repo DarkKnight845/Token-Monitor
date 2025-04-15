@@ -3,7 +3,10 @@ import json
 import logging
 from datetime import datetime, UTC
 from typing import Any
+
+import aiohttp
 import requests
+from aiohttp import ClientSession
 from dotenv import load_dotenv
 import os
 from web3 import Web3, HTTPProvider
@@ -65,10 +68,10 @@ async def listen_for_mints():
                         block_number_hex = block_data.get("number")
                         if block_number_hex:
                             block_number = int(block_number_hex, 16)
-                            print(f"New block received: #{block_number}")
+                            print(f"New block received: {block_number}")
 
                             # Process the block for token creations
-                            process_new_block(block_number)
+                            await process_new_block(block_number)
 
                 except Exception as e:
                     logging.error("⚠️ Error:", e)
@@ -78,46 +81,36 @@ async def listen_for_mints():
         print(f"WebSocket Error: {e}")
 
 
-def get_contract_creator_info(contract_address: str, block_number: int) -> dict[str, Any] | None:
+async def get_contract_creator_info(contract_address: str) -> dict[str, Any]:
     creator_result = {}
-    creation_url = (
-        f"{BSC_BASE_URL}?module=contract&chainid=56&action=getcontractcreation"
-        f"&contractaddresses={contract_address}"
-        f"&apikey={API_KEY}"
-    )
-    creation_response = requests.get(creation_url)
+    params = {
+        'module': "contract",
+        'chainid': "56",
+        'action': "getcontractcreation",
+        'contractaddresses': contract_address,
+        'apikey': API_KEY
+    }
 
     try:
+        async with aiohttp.ClientSession() as session:
+            async with session.get(BSC_BASE_URL, params=params, timeout=10) as resp:
+                creation_response = await resp.json()
+                if creation_response['result'] is not None:
+                    result = creation_response["result"][0]
+                    token_creator = Web3.to_checksum_address(result["contractCreator"])
+                    creator_result['contractCreator'] = token_creator
+                    time_created = datetime.fromtimestamp(int(result['timestamp']), UTC).strftime("%Y-%m-%d %H:%M:%S")
+                    creator_result['timeCreated'] = time_created
+                    creator_result['txHash'] = result['txHash']
+                    return creator_result
 
-        if creation_response.status_code == 200:
-            response = creation_response.json()
-            result = response["result"][0]
-            token_creator = Web3.to_checksum_address(result["contractCreator"])
-            creator_result['contractCreator'] = token_creator
     except Exception as e:
         logging.error(e.__str__())
-        return None
-
-    # Step 2: Get timestamp from transaction
-    block_url = (
-        f"{BSC_BASE_URL}?module=block&chainid=56&action=getblockreward"
-        f"&blockno={block_number}"
-        f"&apikey={API_KEY}"
-    )
-    block_response = requests.get(block_url).json()
-
-    try:
-        timestamp = int(block_response["result"]["timeStamp"])
-        time_created = datetime.fromtimestamp(timestamp, UTC).strftime("%Y-%m-%d %H:%M:%S")
-        creator_result['time_created'] = time_created
-    except Exception as e:
-        logging.error(e.__str__())
-        return creator_result
 
     return creator_result
 
 
-def process_new_block(block_number):
+async def process_new_block(block_number):
     try:
         block = get_safe_block(block_number)
         transactions = block.get("transactions", []) if isinstance(block, dict) else block.transactions
@@ -146,12 +139,12 @@ def process_new_block(block_number):
 
                         # get token information
                         token_info = get_token_info(contract_address)
-                        creator_meta_data = get_contract_creator_info(contract_address, block_number)
-
+                        creator_meta_data = await get_contract_creator_info( contract_address)
                         if "error" not in token_info:
-                            token_info['BSCScan'] = f'https://bscscan.com/token/{contract_address}'
-                            if creator_meta_data is not None:
-                                token_info.update(creator_meta_data)
+                            token_info['tokenUrl'] = f'https://bscscan.com/token/{contract_address}'
+                            token_info['contractAddress'] = contract_address
+                            token_info['blockNumber'] = block_number
+                            token_info.update(creator_meta_data)
                             token_list.append(token_info)
                             print(f"🚀 Token Info: {token_info}")
                         else:
@@ -189,7 +182,6 @@ def get_token_info(token_address):
     try:
         token_contract = w3.eth.contract(address=token_address, abi=json.loads(TOKEN_ABI))
 
-        # Call contract methods to get token information
         name = token_contract.functions.name().call()
         symbol = token_contract.functions.symbol().call()
         decimals = token_contract.functions.decimals().call()
@@ -203,21 +195,7 @@ def get_token_info(token_address):
             "totalSupply": formatted_supply
         }
     except Exception as e:
-        try:
-            token_contract = web3_http.eth.contract(address=token_address, abi=TOKEN_ABI)
-            name = token_contract.functions.name().call()
-            symbol = token_contract.functions.symbol().call()
-            decimals = token_contract.functions.decimals().call()
-            total_supply = token_contract.functions.totalSupply().call()
-            formatted_supply = total_supply / (10 ** decimals)
-            return {
-                "name": name,
-                "symbol": symbol,
-                "decimals": decimals,
-                "totalSupply": formatted_supply
-            }
-        except Exception as e:
-            return {"error": f"Could not fetch token details: {str(e)}"}
+        return {"error": f"Could not fetch token details: {str(e)}"}
 
 
 logging.basicConfig(
@@ -228,13 +206,15 @@ logging.basicConfig(
 )
 
 if __name__ == "__main__":
-    contract_address_ = "0x8360452243aa74bEfbF4Ece79fC6dDfCbEDaF9FD"
-    token_info_ = get_token_info(contract_address_)
-    creator_meta_data_ = get_contract_creator_info(contract_address_, 48361964)
+    contract_address_ = "0xc73ABF7F2e9Ee98AB6488c19fD0ef16390bc75ee"  #0x28306b83a3B871E6c37F4C6634d8f68a5a97b97c
 
-    if "error" not in token_info_:
-        token_info_['BSCScan'] = f'https://bscscan.com/token/{contract_address_}'
-        token_list.append(token_info_.update(creator_meta_data_))
-        print(token_info_)
-    else:
-        print(token_info_)
+    # creator_meta_data_ = get_contract_creator_info(contract_address_)
+    # print(creator_meta_data_)
+    # token_info_ = get_token_info(contract_address_)
+    # print(token_info_)
+    #
+    # if "error" not in token_info_:
+    #     token_info_['BSCScan'] = f'https://bscscan.com/token/{contract_address_}'
+    #     print(token_info_)
+    # else:
+    #     print(token_info_)
