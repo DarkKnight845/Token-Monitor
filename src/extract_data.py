@@ -1,7 +1,7 @@
 import asyncio
 import json
 import logging
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from typing import Any
 import requests
 from dotenv import load_dotenv
@@ -11,7 +11,7 @@ from websockets import connect
 from web3.middleware import ExtraDataToPOAMiddleware
 
 load_dotenv()
-UTC = timezone.utc  
+
 
 BSC_BASE_URL = os.environ.get("BSC_BASE_URL")
 API_KEY = os.environ.get("API_KEY")
