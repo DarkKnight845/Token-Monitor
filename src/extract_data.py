@@ -208,13 +208,13 @@ logging.basicConfig(
 if __name__ == "__main__":
     contract_address_ = "0xc73ABF7F2e9Ee98AB6488c19fD0ef16390bc75ee"  #0x28306b83a3B871E6c37F4C6634d8f68a5a97b97c
 
-    creator_meta_data_ = get_contract_creator_info(contract_address_)
-    print(creator_meta_data_)
-    token_info_ = get_token_info(contract_address_)
-    print(token_info_)
-
-    if "error" not in token_info_:
-        token_info_['BSCScan'] = f'https://bscscan.com/token/{contract_address_}'
-        print(token_info_)
-    else:
-        print(token_info_)
+    # creator_meta_data_ = get_contract_creator_info(contract_address_)
+    # print(creator_meta_data_)
+    # token_info_ = get_token_info(contract_address_)
+    # print(token_info_)
+    #
+    # if "error" not in token_info_:
+    #     token_info_['BSCScan'] = f'https://bscscan.com/token/{contract_address_}'
+    #     print(token_info_)
+    # else:
+    #     print(token_info_)
