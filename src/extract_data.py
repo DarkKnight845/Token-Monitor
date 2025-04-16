@@ -14,8 +14,6 @@ from web3.providers import WebSocketProvider
 
 load_dotenv()
 
-
-
 BSC_BASE_URL = os.environ.get("BSC_BASE_URL")
 API_KEY = os.environ.get("API_KEY")
 WSS_URL = os.environ.get("WSS_URL")
