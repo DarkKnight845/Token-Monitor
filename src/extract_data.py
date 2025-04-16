@@ -1,7 +1,7 @@
 import asyncio
 import json
 import logging
-from datetime import datetime, UTC, timezone
+from datetime import datetime, UTC
 from typing import Any
 
 import aiohttp
@@ -13,6 +13,7 @@ from web3.middleware import ExtraDataToPOAMiddleware
 from web3.providers import WebSocketProvider
 
 load_dotenv()
+
 
 
 BSC_BASE_URL = os.environ.get("BSC_BASE_URL")
