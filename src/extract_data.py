@@ -1,7 +1,7 @@
 import asyncio
 import json
 import logging
-from datetime import datetime, UTC, timezone
+from datetime import datetime, UTC
 from typing import Any
 
 import aiohttp
@@ -33,6 +33,11 @@ TOKEN_ABI = json.dumps([
 ])
 
 token_list: list[dict[str, Any]] = []
+
+def append_to_json(token, filename='tokens.jsonl'):
+    with open(filename, 'a') as file:
+        json.dump(token, file)
+        file.write('\n')
 
 
 async def listen_for_mints():
@@ -128,6 +133,7 @@ def process_new_block(block_number):
                             token_info['txHash'] = tx_hash
                             token_info['timestamp'] = timestamp
                             token_list.append(token_info)
+                            append_to_json(token_info)
                             print(f"🚀 Token Info: {token_info}")
                         else:
                             print(token_info["error"])
