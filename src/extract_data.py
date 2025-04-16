@@ -26,7 +26,8 @@ my_stream_name = 'BSC-Data-Stream'
 kinesis_client = boto3.client('kinesis',
                               region_name=AWS_REGION,
                               aws_access_key_id=AWS_ACCESS_KEY_ID,
-                              aws_secret_access_key=AWS_SECRET_KEY
+                              aws_secret_access_key=AWS_SECRET_KEY,
+
                               )
 TOKEN_ABI = json.dumps([
     {"constant": True, "inputs": [], "name": "name", "outputs": [{"name": "", "type": "string"}], "type": "function"},
@@ -38,6 +39,12 @@ TOKEN_ABI = json.dumps([
 ])
 
 token_list: list[dict[str, Any]] = []
+
+
+def append_to_json(token, filename='tokens.jsonl'):
+    with open(filename, 'a') as file:
+        json.dump(token, file)
+        file.write('\n')
 
 
 async def listen_for_mints():
@@ -132,9 +139,9 @@ def process_new_block(block_number):
                             token_info['blockNumber'] = block_number
                             token_info['txHash'] = tx_hash
                             token_info['timestamp'] = timestamp
-                            # token_list.append()
+                            token_list.append(token_info)
                             print(f"🚀 Token Info: {token_info}")
-                            send_data_to_kinesis(token_info,contract_address)
+                            send_data_to_kinesis(token_info, contract_address)
 
                         else:
                             print(token_info["error"])
@@ -142,7 +149,7 @@ def process_new_block(block_number):
         print(f"Error processing block {block_number}: {str(e)}")
 
 
-def send_data_to_kinesis(json_data: dict, token_address:str):
+def send_data_to_kinesis(json_data: dict, token_address: str):
     put_response = kinesis_client.put_record(
         StreamName=my_stream_name,
         Data=json.dumps(json_data),
