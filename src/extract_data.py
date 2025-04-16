@@ -4,25 +4,30 @@ import logging
 from datetime import datetime, UTC, timezone
 from typing import Any
 
-import aiohttp
+import boto3
 from dotenv import load_dotenv
 import os
-from web3 import Web3, AsyncWeb3
+from web3 import Web3
 from websockets import connect
 from web3.middleware import ExtraDataToPOAMiddleware
-from web3.providers import WebSocketProvider
 
 load_dotenv()
 
-BSC_BASE_URL = os.environ.get("BSC_BASE_URL")
-API_KEY = os.environ.get("API_KEY")
 WSS_URL = os.environ.get("WSS_URL")
-HTTP_URL = os.environ.get("HTTP_URL")
+AWS_ACCESS_KEY_ID = os.environ.get("AWS_ACCESS_KEY_ID")
+AWS_SECRET_KEY = os.environ.get("AWS_SECRET_KEY")
+AWS_REGION = os.environ.get("AWS_REGION")
 
 BEP20_BYTECODE_SIGNATURE = "0x60806040"
 w3 = Web3(Web3.LegacyWebSocketProvider(WSS_URL))
 w3.middleware_onion.inject(ExtraDataToPOAMiddleware, layer=0)
+my_stream_name = 'BSC-Data-Stream'
 
+kinesis_client = boto3.client('kinesis',
+                              region_name=AWS_REGION,
+                              aws_access_key_id=AWS_ACCESS_KEY_ID,
+                              aws_secret_access_key=AWS_SECRET_KEY
+                              )
 TOKEN_ABI = json.dumps([
     {"constant": True, "inputs": [], "name": "name", "outputs": [{"name": "", "type": "string"}], "type": "function"},
     {"constant": True, "inputs": [], "name": "symbol", "outputs": [{"name": "", "type": "string"}], "type": "function"},
@@ -127,12 +132,22 @@ def process_new_block(block_number):
                             token_info['blockNumber'] = block_number
                             token_info['txHash'] = tx_hash
                             token_info['timestamp'] = timestamp
-                            token_list.append(token_info)
+                            # token_list.append()
                             print(f"🚀 Token Info: {token_info}")
+                            send_data_to_kinesis(token_info,contract_address)
+
                         else:
                             print(token_info["error"])
     except Exception as e:
         print(f"Error processing block {block_number}: {str(e)}")
+
+
+def send_data_to_kinesis(json_data: dict, token_address:str):
+    put_response = kinesis_client.put_record(
+        StreamName=my_stream_name,
+        Data=json.dumps(json_data),
+        PartitionKey=token_address)
+    print(put_response)
 
 
 def get_safe_block(block_number):
