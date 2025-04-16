@@ -1,17 +1,16 @@
 import asyncio
 import json
 import logging
-from datetime import datetime, UTC
+from datetime import datetime, UTC, timezone
 from typing import Any
 
 import aiohttp
-import requests
-from aiohttp import ClientSession
 from dotenv import load_dotenv
 import os
-from web3 import Web3, HTTPProvider
+from web3 import Web3, AsyncWeb3
 from websockets import connect
 from web3.middleware import ExtraDataToPOAMiddleware
+from web3.providers import WebSocketProvider
 
 load_dotenv()
 
@@ -23,7 +22,6 @@ HTTP_URL = os.environ.get("HTTP_URL")
 BEP20_BYTECODE_SIGNATURE = "0x60806040"
 w3 = Web3(Web3.LegacyWebSocketProvider(WSS_URL))
 w3.middleware_onion.inject(ExtraDataToPOAMiddleware, layer=0)
-web3_http = Web3(HTTPProvider(HTTP_URL))
 
 TOKEN_ABI = json.dumps([
     {"constant": True, "inputs": [], "name": "name", "outputs": [{"name": "", "type": "string"}], "type": "function"},
@@ -38,8 +36,9 @@ token_list: list[dict[str, Any]] = []
 
 
 async def listen_for_mints():
-    if not w3.is_connected():
-        print(f"Failed to connect to BSC network. Please check your QuickNode WebSocket endpoint.")
+    is_connect = w3.is_connected()
+    if not is_connect:
+        print(f"Failed to connect to BSC network. Trying to connect again")
         return
     try:
         async with connect(WSS_URL) as ws:
@@ -71,7 +70,7 @@ async def listen_for_mints():
                             print(f"New block received: {block_number}")
 
                             # Process the block for token creations
-                            await process_new_block(block_number)
+                            process_new_block(block_number)
 
                 except Exception as e:
                     logging.error("⚠️ Error:", e)
@@ -81,36 +80,16 @@ async def listen_for_mints():
         print(f"WebSocket Error: {e}")
 
 
-async def get_contract_creator_info(contract_address: str) -> dict[str, Any]:
-    creator_result = {}
-    params = {
-        'module': "contract",
-        'chainid': "56",
-        'action': "getcontractcreation",
-        'contractaddresses': contract_address,
-        'apikey': API_KEY
-    }
+def get_contract_creation_time(tx_hash):
+    tx = w3.eth.get_transaction(tx_hash)
+    block = w3.eth.get_block(tx["blockNumber"])
+    timestamp = block["timestamp"]
 
-    try:
-        async with aiohttp.ClientSession() as session:
-            async with session.get(BSC_BASE_URL, params=params, timeout=10) as resp:
-                creation_response = await resp.json()
-                if creation_response['result'] is not None:
-                    result = creation_response["result"][0]
-                    token_creator = Web3.to_checksum_address(result["contractCreator"])
-                    creator_result['contractCreator'] = token_creator
-                    time_created = datetime.fromtimestamp(int(result['timestamp']), UTC).strftime("%Y-%m-%d %H:%M:%S")
-                    creator_result['timeCreated'] = time_created
-                    creator_result['txHash'] = result['txHash']
-                    return creator_result
-
-    except Exception as e:
-        logging.error(e.__str__())
-
-    return creator_result
+    created_time = datetime.fromtimestamp(timestamp, tz=timezone.utc)
+    return created_time.strftime("%Y-%m-%d %H:%M:%S UTC")
 
 
-async def process_new_block(block_number):
+def process_new_block(block_number):
     try:
         block = get_safe_block(block_number)
         transactions = block.get("transactions", []) if isinstance(block, dict) else block.transactions
@@ -139,12 +118,15 @@ async def process_new_block(block_number):
 
                         # get token information
                         token_info = get_token_info(contract_address)
-                        creator_meta_data = await get_contract_creator_info( contract_address)
                         if "error" not in token_info:
+                            timestamp = get_contract_creation_time(tx_hash)
                             token_info['tokenUrl'] = f'https://bscscan.com/token/{contract_address}'
                             token_info['contractAddress'] = contract_address
+                            token_info['contractCreator'] = receipt['from']
+                            token_info['gasPrice'] = tx_dict['gasPrice']
                             token_info['blockNumber'] = block_number
-                            token_info.update(creator_meta_data)
+                            token_info['txHash'] = tx_hash
+                            token_info['timestamp'] = timestamp
                             token_list.append(token_info)
                             print(f"🚀 Token Info: {token_info}")
                         else:
