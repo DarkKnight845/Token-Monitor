@@ -14,7 +14,6 @@ dist/
 build/
 *.egg-info/
 .env
-*.jsonl
 
 # IDE/editor specific files
 .vscode/
