@@ -212,9 +212,8 @@ logging.basicConfig(
 )
 
 if __name__ == "__main__":
-    contract_address_ = "0xc73ABF7F2e9Ee98AB6488c19fD0ef16390bc75ee"
+    # upload data to kinesis
     with open('../tokens.jsonl', 'r') as f:
         for line in f:
             record = json.loads(line)
-            print(record)
             send_data_to_kinesis(record)
