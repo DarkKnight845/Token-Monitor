@@ -7,6 +7,8 @@ from datetime import datetime, timezone
 s3 = boto3.resource("s3")
 
 bucket_name = 'data-epic-the-cloud-minners-v1'
+
+
 def lambda_handler(event, context):
     for record in event['Records']:
         body_string = record['kinesis']['data']
